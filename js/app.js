@@ -97,7 +97,27 @@ function renderSearchFilters() {
   const container = document.getElementById("searchFilters");
   const isAdmin = currentUser.rol === "ADMINISTRADOR";
 
-  if ((activeTab === "Actas Individuales" || activeTab === "Actas Generales") && isAdmin) {
+  if (activeTab === "Actas Individuales" && isAdmin) {
+    const municipios = (appData["Municipio"]?.records || []).map(r => r.MUNICIPIO).filter(Boolean);
+    container.innerHTML = `
+      <div class="form-group" style="margin:0;">
+        <label>Municipio</label>
+        <select id="filterMunicipio" class="form-control">
+          <option value="">Todos los municipios</option>
+          ${municipios.map(m => `<option value="${m}">${m}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label>Número de Documento</label>
+        <input type="text" id="filterDocumento" class="form-control" placeholder="Ej: 10276189">
+      </div>
+      <div class="form-group" style="margin:0;">
+        <button type="button" class="btn btn-primary" style="width:100%;" onclick="ejecutarConsulta()">
+          🔍 Consultar Registros
+        </button>
+      </div>
+    `;
+  } else if (activeTab === "Actas Generales" && isAdmin) {
     const municipios = (appData["Municipio"]?.records || []).map(r => r.MUNICIPIO).filter(Boolean);
     container.innerHTML = `
       <div class="form-group" style="margin:0;">
@@ -159,9 +179,17 @@ function ejecutarConsulta() {
   hasExecutedSearch = true;
   const fMun = (document.getElementById("filterMunicipio")?.value || "").toLowerCase().trim();
   const fDane = (document.getElementById("filterDane")?.value || "").toLowerCase().trim();
+  const fDoc = (document.getElementById("filterDocumento")?.value || "").toLowerCase().trim();
 
   currentFilteredRecords = sheetObj.records.filter(rec => {
     const matchMun = !fMun || String(rec["MUNICIPIO"] || "").toLowerCase() === fMun;
+
+    if (activeTab === "Actas Individuales" && currentUser.rol === "ADMINISTRADOR") {
+      const docVal = String(rec["NÚMERO DOCUMENTO"] || rec["NUMERO DOCUMENTO"] || rec["DOCUMENTO"] || "").toLowerCase();
+      const matchDoc = !fDoc || docVal.includes(fDoc);
+      return matchMun && matchDoc;
+    }
+
     const matchDane = !fDane ||
       String(rec["CODDANE"] || "").toLowerCase().includes(fDane) ||
       String(rec["INSTITUCIÓN"] || rec["INSTITUCION"] || "").toLowerCase().includes(fDane);
