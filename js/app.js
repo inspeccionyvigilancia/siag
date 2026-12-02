@@ -50,9 +50,11 @@ async function postApi(payload) {
   try {
     const res = await fetch(API_URL, {
       method: "POST",
+      redirect: "follow",
       body: JSON.stringify(payload)
     });
-    return await res.json();
+    const text = await res.text();
+    return JSON.parse(text);
   } finally {
     loader.classList.remove("active");
   }
