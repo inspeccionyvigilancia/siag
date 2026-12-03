@@ -261,6 +261,7 @@ body {
 }
 
 .table-responsive {
+  width: 100%;
   background: var(--color-blanco);
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0,0,0,0.07);
@@ -272,7 +273,6 @@ table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.86rem;
-  min-width: 640px;
 }
 
 thead {
@@ -281,10 +281,12 @@ thead {
 }
 
 th, td {
-  padding: 10px 12px;
+  padding: 10px 14px;
   text-align: left;
   border-bottom: 1px solid var(--color-borde);
-  word-break: break-word;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 tbody tr:hover {
