@@ -44,6 +44,25 @@ document.addEventListener("DOMContentLoaded", async () => {
   await loadAllData(false);
 });
 
+function normalizeHeaderJs(h) {
+  return String(h || "")
+    .trim()
+    .toUpperCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function getActaGeneralNumber(rec) {
+  if (!rec) return "";
+  for (const key of Object.keys(rec)) {
+    const norm = normalizeHeaderJs(key);
+    if (["NUMERO DE ACTA", "NUMERO ACTA", "NO. ACTA", "NUM_ACTA", "ACTA"].includes(norm)) {
+      return String(rec[key] || "").trim();
+    }
+  }
+  return "";
+}
+
 async function postApi(payload) {
   const loader = document.getElementById("loader");
   loader.classList.add("active");
@@ -296,7 +315,14 @@ function renderConsultedTable() {
 
     if (activeTab === "Actas Individuales" || activeTab === "Actas Generales") {
       const tipoCarpeta = activeTab === "Actas Individuales" ? "INDIVIDUAL" : "GENERAL";
-      const actaDato = rec["NUMERO ACTA"] || rec["NÚMERO ACTA"] || rec["RESOLUCIÓN"] || rec["RESOLUCION"] || "";
+      const actaDato =
+        rec["NUMERO DE ACTA"] ||
+        rec["NÚMERO DE ACTA"] ||
+        rec["NUMERO ACTA"] ||
+        rec["NÚMERO ACTA"] ||
+        rec["RESOLUCIÓN"] ||
+        rec["RESOLUCION"] ||
+        "";
       const refDato = rec["NÚMERO DOCUMENTO"] || rec["NUMERO DOCUMENTO"] || rec["CODDANE"] || "";
       actionBtns += `
         <button class="btn btn-success btn-sm" onclick="consultarArchivo('${tipoCarpeta}', '${escapeAttr(actaDato)}', '${escapeAttr(refDato)}')">
@@ -404,30 +430,41 @@ function openCrudModal(record) {
 
   headers.forEach(h => {
     let val = record ? (record[h] || "") : "";
-    const isOperadorDane = currentUser.rol === "OPERADOR" && h === "CODDANE";
+    const normH = normalizeHeaderJs(h);
+    const isOperadorDane = currentUser.rol === "OPERADOR" && normH === "CODDANE";
 
-    if (!record && currentUser.rol === "OPERADOR" && (h === "CODDANE" || h === "USUARIO")) {
+    if (!record && currentUser.rol === "OPERADOR" && (normH === "CODDANE" || normH === "USUARIO")) {
       val = currentUser.nombre;
     }
 
     let inputHtml = `<input type="text" name="${h}" class="form-control" value="${escapeHtml(val)}" ${isOperadorDane ? "readonly" : ""} required>`;
 
-    if (h === "MUNICIPIO" && appData["Municipio"]) {
+    if (activeTab === "Actas Individuales" && normH === "NUMERO ACTA GENERAL" && appData["Actas Generales"]) {
+      const actasGenerales = [...new Set(
+        appData["Actas Generales"].records
+          .map(r => getActaGeneralNumber(r))
+          .filter(Boolean)
+      )];
+      const opts = actasGenerales.map(num =>
+        `<option value="${escapeHtml(num)}" ${num.toUpperCase() === String(val).trim().toUpperCase() ? "selected" : ""}>${escapeHtml(num)}</option>`
+      ).join("");
+      inputHtml = `<select name="${h}" class="form-control" required><option value="">Seleccione un Acta General...</option>${opts}</select>`;
+    } else if (normH === "MUNICIPIO" && appData["Municipio"]) {
       const opts = appData["Municipio"].records.map(m =>
         `<option value="${m.MUNICIPIO}" ${String(m.MUNICIPIO).toUpperCase() === String(val).toUpperCase() ? "selected" : ""}>${m.MUNICIPIO}</option>`
       ).join("");
       inputHtml = `<select name="${h}" class="form-control" required><option value="">Seleccione...</option>${opts}</select>`;
-    } else if (h === "TIPO DOCUMENTO" && appData["TDocumento"]) {
+    } else if (normH === "TIPO DOCUMENTO" && appData["TDocumento"]) {
       const opts = appData["TDocumento"].records.map(t =>
         `<option value="${t.TIPO}" ${String(t.TIPO).toUpperCase() === String(val).toUpperCase() ? "selected" : ""}>${t.TIPO}</option>`
       ).join("");
       inputHtml = `<select name="${h}" class="form-control" required><option value="">Seleccione...</option>${opts}</select>`;
-    } else if (h === "ROL") {
+    } else if (normH === "ROL") {
       inputHtml = `<select name="${h}" class="form-control" required>
         <option value="ADMINISTRADOR" ${val === "ADMINISTRADOR" ? "selected" : ""}>ADMINISTRADOR</option>
         <option value="OPERADOR" ${val === "OPERADOR" ? "selected" : ""}>OPERADOR</option>
       </select>`;
-    } else if (h === "ESTADO") {
+    } else if (normH === "ESTADO") {
       inputHtml = `<select name="${h}" class="form-control" required>
         <option value="ACTIVO" ${val === "ACTIVO" ? "selected" : ""}>ACTIVO</option>
         <option value="INACTIVO" ${val === "INACTIVO" ? "selected" : ""}>INACTIVO</option>
