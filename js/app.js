@@ -389,7 +389,7 @@ async function consultarArchivo(tipo, resolucion, referencia) {
   });
 
   if (resp.success && resp.url) {
-    window.open(resp.url, "_blank", "noopener,noreferrer");
+    window.open(resp.url, "_blank");
   } else {
     alert(resp.message || "No se encontró el archivo asociado.");
   }
