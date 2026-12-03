@@ -273,12 +273,23 @@ function renderConsultedTable() {
     return;
   }
 
+  const canEdit =
+    currentUser.rol === "ADMINISTRADOR" ||
+    (currentUser.rol === "OPERADOR" &&
+      (activeTab === "Actas Individuales" || activeTab === "Actas Generales"));
+
   tbody.innerHTML = currentFilteredRecords.map(rec => {
     let actionBtns = "";
 
+    if (canEdit) {
+      const recJson = JSON.stringify(rec).replace(/'/g, "&#39;");
+      actionBtns += `
+        <button class="btn btn-primary btn-sm" onclick='openCrudModal(${recJson})'>Editar</button>
+      `;
+    }
+
     if (currentUser.rol === "ADMINISTRADOR") {
       actionBtns += `
-        <button class="btn btn-primary btn-sm" onclick='openCrudModal(${JSON.stringify(rec)})'>Editar</button>
         <button class="btn btn-danger btn-sm" onclick="deleteRecord(${rec._rowIndex})">Eliminar</button>
       `;
     }
@@ -359,8 +370,13 @@ async function consultarArchivo(tipo, resolucion, referencia) {
 }
 
 function openCrudModal(record) {
-  if (record && currentUser.rol !== "ADMINISTRADOR") {
-    alert("Solo el administrador puede editar registros existentes.");
+  const canEdit =
+    currentUser.rol === "ADMINISTRADOR" ||
+    (currentUser.rol === "OPERADOR" &&
+      (activeTab === "Actas Individuales" || activeTab === "Actas Generales"));
+
+  if (record && !canEdit) {
+    alert("No tiene permisos para editar registros existentes.");
     return;
   }
 
@@ -388,11 +404,13 @@ function openCrudModal(record) {
 
   headers.forEach(h => {
     let val = record ? (record[h] || "") : "";
+    const isOperadorDane = currentUser.rol === "OPERADOR" && h === "CODDANE";
+
     if (!record && currentUser.rol === "OPERADOR" && (h === "CODDANE" || h === "USUARIO")) {
       val = currentUser.nombre;
     }
 
-    let inputHtml = `<input type="text" name="${h}" class="form-control" value="${val}" required>`;
+    let inputHtml = `<input type="text" name="${h}" class="form-control" value="${escapeHtml(val)}" ${isOperadorDane ? "readonly" : ""} required>`;
 
     if (h === "MUNICIPIO" && appData["Municipio"]) {
       const opts = appData["Municipio"].records.map(m =>
@@ -470,6 +488,7 @@ document.getElementById("crudForm").addEventListener("submit", async (e) => {
   const resp = await postApi({
     action: "saveRecord",
     rol: currentUser.rol,
+    usuarioNombre: currentUser.nombre,
     sheetName: activeTab,
     rowIndex: editingRowIndex,
     record,
