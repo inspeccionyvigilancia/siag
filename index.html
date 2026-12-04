@@ -20,6 +20,7 @@
   </header>
 
   <main class="login-wrapper">
+    <!-- PASO 1: USUARIO Y CONTRASEÑA -->
     <div class="login-card" id="loginBox">
       <h3>Iniciar Sesión - SIAG</h3>
       <div id="alertBox" class="alert hidden"></div>
@@ -34,7 +35,7 @@
           <input type="password" id="clave" class="form-control" placeholder="Ingrese su clave" required>
         </div>
         <button type="submit" class="btn btn-primary" style="width: 100%;">
-          Ingresar al Sistema
+          Continuar
         </button>
       </form>
 
@@ -43,6 +44,42 @@
       </button>
     </div>
 
+    <!-- PASO 2: VERIFICACIÓN EN DOS FACTORES (2FA) -->
+    <div class="login-card hidden" id="twoFactorBox">
+      <h3>Verificación en Dos Pasos (2FA)</h3>
+      <div id="twoFactorAlert" class="alert hidden"></div>
+
+      <form id="twoFactorForm">
+        <input type="hidden" id="twoFactorUser">
+        <div class="form-group">
+          <label for="twoFactorCode">Código de verificación (6 dígitos)</label>
+          <input
+            type="text"
+            id="twoFactorCode"
+            class="form-control"
+            maxlength="6"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            placeholder="Ej: 123456"
+            autocomplete="one-time-code"
+            required
+          >
+        </div>
+        <button type="submit" class="btn btn-success" style="width: 100%;">
+          Verificar e Ingresar
+        </button>
+      </form>
+
+      <button type="button" class="link-btn" id="btnResend2FA">
+        ¿No recibió el código? Reenviar correo
+      </button>
+
+      <button type="button" class="link-btn" id="btnBackFrom2FA">
+        ← Volver al inicio de sesión
+      </button>
+    </div>
+
+    <!-- RESTABLECER CONTRASEÑA -->
     <div class="login-card hidden" id="resetBox">
       <h3>Restablecer Contraseña</h3>
       <div id="resetAlert" class="alert hidden"></div>
