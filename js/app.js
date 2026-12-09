@@ -232,13 +232,7 @@ function renderSearchFilters() {
   if (activeTab === "Actas Individuales" && isAdmin) {
     const municipios = (appData["Municipio"]?.records || []).map(r => r.MUNICIPIO).filter(Boolean);
     container.innerHTML = `
-      <div class="form-group" style="margin:0;">
-        <label>Municipio</label>
-        <select id="filterMunicipio" class="form-control">
-          <option value="">Todos los municipios</option>
-          ${municipios.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("")}
-        </select>
-      </div>
+      
       <div class="form-group" style="margin:0;">
         <label>Número de Documento</label>
         <input type="text" id="filterDocumento" class="form-control" placeholder="Ej: 10276189">
@@ -256,13 +250,7 @@ function renderSearchFilters() {
   } else if (activeTab === "Actas Generales" && isAdmin) {
     const municipios = (appData["Municipio"]?.records || []).map(r => r.MUNICIPIO).filter(Boolean);
     container.innerHTML = `
-      <div class="form-group" style="margin:0;">
-        <label>Municipio</label>
-        <select id="filterMunicipio" class="form-control">
-          <option value="">Todos los municipios</option>
-          ${municipios.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("")}
-        </select>
-      </div>
+      
       <div class="form-group" style="margin:0;">
         <label>Código DANE / Institución</label>
         <input type="text" id="filterDane" class="form-control" placeholder="Ej: 17001 o nombre institución">
