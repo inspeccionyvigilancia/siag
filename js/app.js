@@ -52,6 +52,44 @@ function normalizeHeaderJs(h) {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
+function isDateHeader(normH) {
+  return normH === "FECHA" || normH.includes("FECHA");
+}
+
+function toInputDateValue(val) {
+  const s = String(val || "").trim();
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+
+  const match = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (match) {
+    const day = match[1].padStart(2, "0");
+    const month = match[2].padStart(2, "0");
+    const year = match[3];
+    return `${year}-${month}-${day}`;
+  }
+  return "";
+}
+
+function normalizeComparableValue(val) {
+  const s = String(val || "").trim();
+  const isoDate = toInputDateValue(s);
+  return (isoDate || s).toUpperCase();
+}
+
+function openDatePicker(inputId) {
+  const el = document.getElementById(inputId);
+  if (!el) return;
+  el.focus();
+  if (typeof el.showPicker === "function") {
+    try {
+      el.showPicker();
+    } catch (err) {
+      // Fallback si el navegador restringe showPicker
+    }
+  }
+}
+
 function getActaGeneralNumber(rec) {
   if (!rec) return "";
   for (const key of Object.keys(rec)) {
@@ -389,7 +427,7 @@ async function consultarArchivo(tipo, resolucion, referencia) {
   });
 
   if (resp.success && resp.url) {
-    window.open(resp.url, "_blank");
+    window.open(resp.url, "_blank", "noopener,noreferrer");
   } else {
     alert(resp.message || "No se encontró el archivo asociado.");
   }
@@ -437,9 +475,20 @@ function openCrudModal(record) {
       val = currentUser.nombre;
     }
 
-    let inputHtml = `<input type="text" name="${h}" class="form-control" value="${escapeHtml(val)}" ${isOperadorDane ? "readonly" : ""} required>`;
+    let inputHtml = `<input type="text" name="${escapeHtml(h)}" class="form-control" value="${escapeHtml(val)}" ${isOperadorDane ? "readonly" : ""} required>`;
 
-    if (activeTab === "Actas Individuales" && normH === "NUMERO ACTA GENERAL" && appData["Actas Generales"]) {
+    if (isDateHeader(normH)) {
+      const dateVal = toInputDateValue(val);
+      const safeId = `field_${h.replace(/[^a-zA-Z0-9]/g, "_")}`;
+      inputHtml = `
+        <div class="date-input-group">
+          <input type="date" id="${safeId}" name="${escapeHtml(h)}" class="form-control date-control" value="${escapeHtml(dateVal)}" required>
+          <button type="button" class="btn-calendar-trigger" title="Elegir fecha en el calendario" onclick="openDatePicker('${safeId}')">
+            📅
+          </button>
+        </div>
+      `;
+    } else if (activeTab === "Actas Individuales" && normH === "NUMERO ACTA GENERAL" && appData["Actas Generales"]) {
       const actasGenerales = [...new Set(
         appData["Actas Generales"].records
           .map(r => getActaGeneralNumber(r))
@@ -448,24 +497,24 @@ function openCrudModal(record) {
       const opts = actasGenerales.map(num =>
         `<option value="${escapeHtml(num)}" ${num.toUpperCase() === String(val).trim().toUpperCase() ? "selected" : ""}>${escapeHtml(num)}</option>`
       ).join("");
-      inputHtml = `<select name="${h}" class="form-control" required><option value="">Seleccione un Acta General...</option>${opts}</select>`;
+      inputHtml = `<select name="${escapeHtml(h)}" class="form-control" required><option value="">Seleccione un Acta General...</option>${opts}</select>`;
     } else if (normH === "MUNICIPIO" && appData["Municipio"]) {
       const opts = appData["Municipio"].records.map(m =>
         `<option value="${m.MUNICIPIO}" ${String(m.MUNICIPIO).toUpperCase() === String(val).toUpperCase() ? "selected" : ""}>${m.MUNICIPIO}</option>`
       ).join("");
-      inputHtml = `<select name="${h}" class="form-control" required><option value="">Seleccione...</option>${opts}</select>`;
+      inputHtml = `<select name="${escapeHtml(h)}" class="form-control" required><option value="">Seleccione...</option>${opts}</select>`;
     } else if (normH === "TIPO DOCUMENTO" && appData["TDocumento"]) {
       const opts = appData["TDocumento"].records.map(t =>
         `<option value="${t.TIPO}" ${String(t.TIPO).toUpperCase() === String(val).toUpperCase() ? "selected" : ""}>${t.TIPO}</option>`
       ).join("");
-      inputHtml = `<select name="${h}" class="form-control" required><option value="">Seleccione...</option>${opts}</select>`;
+      inputHtml = `<select name="${escapeHtml(h)}" class="form-control" required><option value="">Seleccione...</option>${opts}</select>`;
     } else if (normH === "ROL") {
-      inputHtml = `<select name="${h}" class="form-control" required>
+      inputHtml = `<select name="${escapeHtml(h)}" class="form-control" required>
         <option value="ADMINISTRADOR" ${val === "ADMINISTRADOR" ? "selected" : ""}>ADMINISTRADOR</option>
         <option value="OPERADOR" ${val === "OPERADOR" ? "selected" : ""}>OPERADOR</option>
       </select>`;
     } else if (normH === "ESTADO") {
-      inputHtml = `<select name="${h}" class="form-control" required>
+      inputHtml = `<select name="${escapeHtml(h)}" class="form-control" required>
         <option value="ACTIVO" ${val === "ACTIVO" ? "selected" : ""}>ACTIVO</option>
         <option value="INACTIVO" ${val === "INACTIVO" ? "selected" : ""}>INACTIVO</option>
       </select>`;
@@ -482,6 +531,24 @@ function openCrudModal(record) {
   document.getElementById("crudModal").classList.add("open");
 }
 
+function isDuplicateLocalRecord(sheetName, record, rowIndex) {
+  const sheetObj = appData[sheetName];
+  if (!sheetObj || !sheetObj.records) return null;
+
+  const headers = sheetObj.headers;
+  for (const existing of sheetObj.records) {
+    if (rowIndex && Number(existing._rowIndex) === Number(rowIndex)) continue;
+
+    const allMatch = headers.every(h =>
+      normalizeComparableValue(existing[h]) === normalizeComparableValue(record[h])
+    );
+    if (allMatch) {
+      return "Este registro ya existe en el sistema. No se agregará información duplicada.";
+    }
+  }
+  return null;
+}
+
 document.getElementById("crudForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const formData = new FormData(e.target);
@@ -493,6 +560,12 @@ document.getElementById("crudForm").addEventListener("submit", async (e) => {
       return;
     }
     record[k] = String(v).trim();
+  }
+
+  const localDupMsg = isDuplicateLocalRecord(activeTab, record, editingRowIndex);
+  if (localDupMsg) {
+    alert(localDupMsg);
+    return;
   }
 
   const isNewActa = !editingRowIndex && (activeTab === "Actas Individuales" || activeTab === "Actas Generales");
