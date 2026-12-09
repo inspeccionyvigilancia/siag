@@ -168,6 +168,41 @@ body {
   border-color: var(--color-verde);
 }
 
+.date-input-group {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+}
+
+.date-input-group .date-control {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  flex: 1;
+}
+
+.date-control::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}
+
+.btn-calendar-trigger {
+  background-color: var(--color-azul);
+  color: var(--color-blanco);
+  border: 1.5px solid var(--color-azul);
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+  padding: 0 13px;
+  font-size: 1.05rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s ease;
+}
+
+.btn-calendar-trigger:hover {
+  background-color: var(--color-azul-hover);
+}
+
 .link-btn {
   background: none;
   border: none;
