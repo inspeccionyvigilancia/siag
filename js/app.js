@@ -3,6 +3,7 @@ let appData = {};
 let activeTab = "Actas Individuales";
 let editingRowIndex = null;
 let hasExecutedSearch = false;
+let lastSearchQuery = "";
 let currentFilteredRecords = [];
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -37,20 +38,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     e.target.classList.add("active");
     activeTab = e.target.dataset.tab;
     hasExecutedSearch = false;
+    lastSearchQuery = "";
     currentFilteredRecords = [];
     renderWorkspace();
   });
 
-  // Permitir ejecutar consulta al presionar Enter en el buscador superior o en los filtros
   document.getElementById("searchInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
-      e.preventDefault();
-      ejecutarConsulta();
-    }
-  });
-
-  document.getElementById("searchFilters").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target.tagName === "INPUT") {
       e.preventDefault();
       ejecutarConsulta();
     }
@@ -83,6 +77,31 @@ function isInstitucionHeader(normH) {
   return ["INSTITUCION", "NOMBRE INSTITUCION", "NOMBRE DE LA INSTITUCION", "ESTABLECIMIENTO"].includes(normH);
 }
 
+// Convierte fechas (YYYY-MM-DD o DD/MM/YYYY) al formato visual dd/mm/aaaa (ej. 10/12/2026)
+function formatDateToDDMMYYYY(val) {
+  const s = String(val || "").trim();
+  if (!s) return "";
+
+  const isoMatch = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+  if (isoMatch) {
+    const year = isoMatch[1];
+    const month = isoMatch[2].padStart(2, "0");
+    const day = isoMatch[3].padStart(2, "0");
+    return `${day}/${month}/${year}`;
+  }
+
+  const dmyMatch = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmyMatch) {
+    const day = dmyMatch[1].padStart(2, "0");
+    const month = dmyMatch[2].padStart(2, "0");
+    const year = dmyMatch[3];
+    return `${day}/${month}/${year}`;
+  }
+
+  return s;
+}
+
+// Convierte fechas (DD/MM/YYYY o YYYY-MM-DD) al formato YYYY-MM-DD requerido por <input type="date">
 function toInputDateValue(val) {
   const s = String(val || "").trim();
   if (!s) return "";
@@ -208,107 +227,19 @@ async function loadAllData(keepSearch = false) {
 }
 
 function renderWorkspace(keepSearch = false) {
-  if (!keepSearch) {
-    document.getElementById("searchInput").value = "";
-  }
-  renderSearchFilters();
   renderRoleButtons();
 
-  if (keepSearch && hasExecutedSearch) {
+  if (keepSearch && hasExecutedSearch && lastSearchQuery) {
+    document.getElementById("searchInput").value = lastSearchQuery;
     ejecutarConsulta(true);
   } else {
+    document.getElementById("searchInput").value = "";
     hasExecutedSearch = false;
+    lastSearchQuery = "";
     currentFilteredRecords = [];
     document.getElementById("emptyStateBox").classList.remove("hidden");
     document.getElementById("tableWrapper").classList.add("hidden");
     document.getElementById("recordCounter").textContent = "Sin consulta ejecutada";
-  }
-}
-
-function renderSearchFilters() {
-  const container = document.getElementById("searchFilters");
-  const isAdmin = currentUser.rol === "ADMINISTRADOR";
-
-  if (activeTab === "Actas Individuales" && isAdmin) {
-    const municipios = (appData["Municipio"]?.records || []).map(r => r.MUNICIPIO).filter(Boolean);
-    container.innerHTML = `
-      
-      <div class="form-group" style="margin:0;">
-        <label>Número de Documento</label>
-        <input type="text" id="filterDocumento" class="form-control" placeholder="Ej: 10276189">
-      </div>
-      <div class="form-group" style="margin:0;">
-        <label>Nombre / No. Acta / Institución</label>
-        <input type="text" id="filterGeneral" class="form-control" placeholder="Ej: Nombre o No. Acta">
-      </div>
-      <div class="form-group" style="margin:0;">
-        <button type="button" class="btn btn-primary" style="width:100%;" onclick="ejecutarConsulta()">
-          🔍 Consultar Registros
-        </button>
-      </div>
-    `;
-  } else if (activeTab === "Actas Generales" && isAdmin) {
-    const municipios = (appData["Municipio"]?.records || []).map(r => r.MUNICIPIO).filter(Boolean);
-    container.innerHTML = `
-      
-      <div class="form-group" style="margin:0;">
-        <label>Código DANE / Institución</label>
-        <input type="text" id="filterDane" class="form-control" placeholder="Ej: 17001 o nombre institución">
-      </div>
-      <div class="form-group" style="margin:0;">
-        <label>Número de Acta / Fecha</label>
-        <input type="text" id="filterGeneral" class="form-control" placeholder="Ej: 170012019...">
-      </div>
-      <div class="form-group" style="margin:0;">
-        <button type="button" class="btn btn-primary" style="width:100%;" onclick="ejecutarConsulta()">
-          🔍 Consultar Registros
-        </button>
-      </div>
-    `;
-  } else if (activeTab === "Actas Individuales" && !isAdmin) {
-    container.innerHTML = `
-      <div class="form-group" style="margin:0;">
-        <label>Número de Documento</label>
-        <input type="text" id="filterDocumento" class="form-control" placeholder="Ej: 10276189">
-      </div>
-      <div class="form-group" style="margin:0;">
-        <label>Nombre / No. Acta / Fecha</label>
-        <input type="text" id="filterGeneral" class="form-control" placeholder="Ingrese dato a consultar...">
-      </div>
-      <div class="form-group" style="margin:0;">
-        <button type="button" class="btn btn-primary" style="width:100%;" onclick="ejecutarConsulta()">
-          🔍 Consultar Registros
-        </button>
-      </div>
-    `;
-  } else if (activeTab === "Actas Generales" && !isAdmin) {
-    container.innerHTML = `
-      <div class="form-group" style="margin:0;">
-        <label>Número de Acta</label>
-        <input type="text" id="filterGeneral" class="form-control" placeholder="Ej: 170012019...">
-      </div>
-      <div class="form-group" style="margin:0;">
-        <label>Fecha / Año / Otro dato</label>
-        <input type="text" id="filterExtra" class="form-control" placeholder="Ingrese dato a consultar...">
-      </div>
-      <div class="form-group" style="margin:0;">
-        <button type="button" class="btn btn-primary" style="width:100%;" onclick="ejecutarConsulta()">
-          🔍 Consultar Registros
-        </button>
-      </div>
-    `;
-  } else {
-    container.innerHTML = `
-      <div class="form-group" style="margin:0;">
-        <label>Dato a consultar en ${activeTab}</label>
-        <input type="text" id="filterGeneral" class="form-control" placeholder="Ingrese nombre, código o dato a buscar...">
-      </div>
-      <div class="form-group" style="margin:0;">
-        <button type="button" class="btn btn-primary" style="width:100%;" onclick="ejecutarConsulta()">
-          🔍 Consultar Registros
-        </button>
-      </div>
-    `;
   }
 }
 
@@ -340,20 +271,15 @@ function ejecutarConsulta(silentRefresh = false) {
   const sheetObj = appData[activeTab];
   if (!sheetObj) return;
 
-  const fMun = normalizeSearchText(document.getElementById("filterMunicipio")?.value || "");
-  const fDane = normalizeSearchText(document.getElementById("filterDane")?.value || "");
-  const fDoc = normalizeSearchText(document.getElementById("filterDocumento")?.value || "");
-  const fGen = normalizeSearchText(document.getElementById("filterGeneral")?.value || "");
-  const fExtra = normalizeSearchText(document.getElementById("filterExtra")?.value || "");
-  const topQuery = normalizeSearchText(document.getElementById("searchInput")?.value || "");
+  const rawQuery = String(document.getElementById("searchInput")?.value || "").trim();
+  const query = normalizeSearchText(rawQuery);
 
-  const hasAnyCriterion = Boolean(fMun || fDane || fDoc || fGen || fExtra || topQuery);
-
-  if (!hasAnyCriterion) {
+  if (!query) {
     if (!silentRefresh) {
-      alert("Por favor ingrese al menos un dato o seleccione un filtro para consultar las coincidencias.");
+      alert("Por favor digite la información que desea buscar antes de hacer clic en Consultar Registros.");
     }
     hasExecutedSearch = false;
+    lastSearchQuery = "";
     currentFilteredRecords = [];
     document.getElementById("emptyStateBox").classList.remove("hidden");
     document.getElementById("tableWrapper").classList.add("hidden");
@@ -362,84 +288,25 @@ function ejecutarConsulta(silentRefresh = false) {
   }
 
   hasExecutedSearch = true;
+  lastSearchQuery = rawQuery;
 
-  currentFilteredRecords = sheetObj.records.filter(rec => {
-    // 1. Filtro exacto de Municipio (si se seleccionó)
-    if (fMun) {
-      const recMun = normalizeSearchText(rec["MUNICIPIO"] || "");
-      if (recMun !== fMun) return false;
-    }
-
-    // 2. Filtro de Número de Documento
-    if (fDoc) {
-      const docVal = normalizeSearchText(
-        rec["NÚMERO DOCUMENTO"] || rec["NUMERO DOCUMENTO"] || rec["DOCUMENTO"] || ""
+  const matches = sheetObj.records.filter(rec =>
+    sheetObj.headers.some(h => {
+      const rawVal = String(rec[h] || "");
+      const displayVal = isDateHeader(normalizeHeaderJs(h))
+        ? formatDateToDDMMYYYY(rawVal)
+        : rawVal;
+      return (
+        normalizeSearchText(displayVal).includes(query) ||
+        normalizeSearchText(rawVal).includes(query)
       );
-      if (!docVal.includes(fDoc)) return false;
-    }
+    })
+  );
 
-    // 3. Filtro de Código DANE o Institución
-    if (fDane) {
-      const daneVal = normalizeSearchText(rec["CODDANE"] || "");
-      const instVal = normalizeSearchText(rec["INSTITUCIÓN"] || rec["INSTITUCION"] || "");
-      if (!daneVal.includes(fDane) && !instVal.includes(fDane)) return false;
-    }
+  // Ordenar mostrando de primero el último registro insertado (mayor _rowIndex)
+  currentFilteredRecords = matches.sort((a, b) => Number(b._rowIndex || 0) - Number(a._rowIndex || 0));
 
-    // 4. Filtro general en cualquier columna del registro
-    if (fGen) {
-      const matchGen = sheetObj.headers.some(h =>
-        normalizeSearchText(rec[h] || "").includes(fGen)
-      );
-      if (!matchGen) return false;
-    }
-
-    // 5. Filtro extra en cualquier columna del registro
-    if (fExtra) {
-      const matchExtra = sheetObj.headers.some(h =>
-        normalizeSearchText(rec[h] || "").includes(fExtra)
-      );
-      if (!matchExtra) return false;
-    }
-
-    // 6. Filtro del buscador superior si el usuario escribió allí antes de dar clic
-    if (topQuery) {
-      const matchTop = sheetObj.headers.some(h =>
-        normalizeSearchText(rec[h] || "").includes(topQuery)
-      );
-      if (!matchTop) return false;
-    }
-
-    return true;
-  });
-
-  document.getElementById("searchInput").value = "";
   renderConsultedTable();
-}
-
-function filterTable(inputId, tableId) {
-  // Solo filtra dinámicamente cuando ya existe una consulta ejecutada
-  if (!hasExecutedSearch) return;
-
-  const query = normalizeSearchText(document.getElementById(inputId)?.value || "");
-  const table = document.getElementById(tableId);
-  if (!table) return;
-
-  const rows = table.querySelectorAll("tbody tr");
-  let visibleCount = 0;
-
-  rows.forEach(row => {
-    if (row.cells.length === 1 && row.cells[0].colSpan > 1) {
-      row.style.display = "";
-      return;
-    }
-    const text = normalizeSearchText(row.textContent);
-    const match = !query || text.includes(query);
-    row.style.display = match ? "" : "none";
-    if (match) visibleCount++;
-  });
-
-  document.getElementById("recordCounter").textContent =
-    `Registros visibles: ${visibleCount} de ${currentFilteredRecords.length} consultados`;
 }
 
 function renderConsultedTable() {
@@ -468,7 +335,7 @@ function renderConsultedTable() {
     `Coincidencias encontradas: ${currentFilteredRecords.length}`;
 
   if (currentFilteredRecords.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="${headers.length + 1}" style="text-align:center; padding:20px;">No se encontraron registros que coincidan con los datos ingresados.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${headers.length + 1}" style="text-align:center; padding:20px;">No se encontraron registros que coincidan con "${escapeHtml(lastSearchQuery)}".</td></tr>`;
     return;
   }
 
@@ -512,7 +379,13 @@ function renderConsultedTable() {
     }
 
     return `<tr>
-      ${headers.map(h => `<td>${escapeHtml(rec[h] || "")}</td>`).join("")}
+      ${headers.map(h => {
+        const rawCell = rec[h] || "";
+        const cellVal = isDateHeader(normalizeHeaderJs(h))
+          ? formatDateToDDMMYYYY(rawCell)
+          : rawCell;
+        return `<td>${escapeHtml(cellVal)}</td>`;
+      }).join("")}
       <td style="white-space: nowrap;">${actionBtns}</td>
     </tr>`;
   }).join("");
@@ -532,7 +405,13 @@ function exportarConsultadosExcel() {
   let tableHtml = `<table border="1"><thead><tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>`;
 
   currentFilteredRecords.forEach(rec => {
-    tableHtml += `<tr>${headers.map(h => `<td>${escapeHtml(rec[h] || "")}</td>`).join("")}</tr>`;
+    tableHtml += `<tr>${headers.map(h => {
+      const rawCell = rec[h] || "";
+      const cellVal = isDateHeader(normalizeHeaderJs(h))
+        ? formatDateToDDMMYYYY(rawCell)
+        : rawCell;
+      return `<td>${escapeHtml(cellVal)}</td>`;
+    }).join("")}</tr>`;
   });
   tableHtml += `</tbody></table>`;
 
@@ -629,7 +508,7 @@ function openCrudModal(record) {
       inputHtml = `
         <div class="date-input-group">
           <input type="date" id="${safeId}" name="${escapeHtml(h)}" class="form-control date-control" value="${escapeHtml(dateVal)}" required>
-          <button type="button" class="btn-calendar-trigger" title="Elegir fecha en el calendario" onclick="openDatePicker('${safeId}')">
+          <button type="button" class="btn-calendar-trigger" title="Elegir fecha en el calendario (dd/mm/aaaa)" onclick="openDatePicker('${safeId}')">
             📅
           </button>
         </div>
@@ -719,7 +598,6 @@ function openCrudModal(record) {
   document.getElementById("crudModal").classList.add("open");
 }
 
-// Sincronización dinámica 1 a muchos entre MUNICIPIO, CODDANE e INSTITUCIÓN para el Administrador
 function bindAdminInstitucionSync(catalog) {
   const munSelect = document.getElementById("modalField_MUNICIPIO");
   const daneSelect = document.getElementById("modalField_CODDANE");
@@ -840,11 +718,14 @@ document.getElementById("crudForm").addEventListener("submit", async (e) => {
   const record = {};
 
   for (const [k, v] of formData.entries()) {
-    if (!String(v || "").trim()) {
+    const trimmed = String(v || "").trim();
+    if (!trimmed) {
       alert(`El campo "${k}" es obligatorio.`);
       return;
     }
-    record[k] = String(v).trim();
+    record[k] = isDateHeader(normalizeHeaderJs(k))
+      ? formatDateToDDMMYYYY(trimmed)
+      : trimmed;
   }
 
   const localDupMsg = isDuplicateLocalRecord(activeTab, record, editingRowIndex);
