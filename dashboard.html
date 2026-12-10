@@ -31,11 +31,19 @@
     </div>
 
     <section class="toolbar-card">
-      <p id="systemStatus" style="color: #094062; font-weight: bold; margin-bottom: 10px;">⏳ Cargando datos de validación del sistema...</p>
+      <p id="systemStatus" style="color: #094062; font-weight: bold; margin-bottom: 12px;">⏳ Cargando datos de validación del sistema...</p>
 
-      <input type="text" id="searchInput" class="search-bar" placeholder="🔍 Escriba un dato para buscar y haga clic en Consultar Registros (o filtre los resultados)..." onkeyup="filterTable('searchInput', 'dataTable')">
-
-      <div class="search-grid" id="searchFilters"></div>
+      <div class="search-bar-row">
+        <input
+          type="text"
+          id="searchInput"
+          class="form-control search-main-input"
+          placeholder="🔍 Digite la información a buscar..."
+        >
+        <button type="button" class="btn btn-primary search-main-btn" id="btnConsultarRegistros" onclick="ejecutarConsulta()">
+          🔍 Consultar Registros
+        </button>
+      </div>
 
       <div class="actions-row">
         <div id="roleActionButtons" style="display: flex; gap: 10px; flex-wrap: wrap;"></div>
@@ -47,7 +55,7 @@
 
     <div id="emptyStateBox" class="toolbar-card" style="border-left-color: var(--color-amarillo); text-align: center;">
       <p style="font-weight: 600; color: var(--color-azul);">
-        Ingrese un dato o seleccione un filtro y haga clic en <strong>Consultar Registros</strong> para visualizar las coincidencias en pantalla.
+        Digite la información a buscar y haga clic en <strong>Consultar Registros</strong> para visualizar las coincidencias en pantalla.
       </p>
     </div>
 
