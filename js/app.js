@@ -73,8 +73,20 @@ function isDateHeader(normH) {
   return normH === "FECHA" || normH.includes("FECHA");
 }
 
+function isDaneHeader(normH) {
+  return normH === "CODDANE" || normH === "CODIGO DANE" || normH === "DANE";
+}
+
+function isMunicipioHeader(normH) {
+  return normH === "MUNICIPIO" || normH === "NOMBRE MUNICIPIO";
+}
+
 function isInstitucionHeader(normH) {
   return ["INSTITUCION", "NOMBRE INSTITUCION", "NOMBRE DE LA INSTITUCION", "ESTABLECIMIENTO"].includes(normH);
+}
+
+function isObservacionesHeader(normH) {
+  return normH === "OBSERVACIONES" || normH === "OBSERVACION";
 }
 
 // Convierte fechas (YYYY-MM-DD o DD/MM/YYYY) al formato visual dd/mm/aaaa (ej. 10/12/2026)
@@ -147,6 +159,22 @@ function getActaGeneralNumber(rec) {
   return "";
 }
 
+function getMunicipiosList() {
+  const munSheet = appData["Municipio"];
+  if (!munSheet || !munSheet.headers || !munSheet.records) return [];
+
+  const headers = munSheet.headers;
+  const normHeaders = headers.map(normalizeHeaderJs);
+  let munIdx = normHeaders.findIndex(isMunicipioHeader);
+  if (munIdx === -1) munIdx = 0;
+
+  return [...new Set(
+    munSheet.records
+      .map(r => String(r[headers[munIdx]] || "").trim())
+      .filter(Boolean)
+  )];
+}
+
 // Catálogo relacional 1 a muchos desde la pestaña Institucion (CODDANE -> INSTITUCIÓN y MUNICIPIO)
 function getInstitucionesCatalog() {
   const instSheet = appData["Institucion"];
@@ -155,8 +183,8 @@ function getInstitucionesCatalog() {
   const headers = instSheet.headers;
   const normHeaders = headers.map(normalizeHeaderJs);
 
-  const daneIdx = normHeaders.findIndex(h => h === "CODDANE" || h === "CODIGO DANE");
-  const munIdx = normHeaders.findIndex(h => h === "MUNICIPIO");
+  const daneIdx = normHeaders.findIndex(isDaneHeader);
+  const munIdx = normHeaders.findIndex(isMunicipioHeader);
   let instIdx = normHeaders.findIndex(h =>
     ["INSTITUCION", "NOMBRE INSTITUCION", "NOMBRE DE LA INSTITUCION", "ESTABLECIMIENTO", "NOMBRE"].includes(h)
   );
@@ -303,7 +331,7 @@ function ejecutarConsulta(silentRefresh = false) {
     })
   );
 
-  // Ordenar mostrando de primero el último registro insertado (mayor _rowIndex)
+  // Mostrar de primero el último registro insertado (mayor _rowIndex)
   currentFilteredRecords = matches.sort((a, b) => Number(b._rowIndex || 0) - Number(a._rowIndex || 0));
 
   renderConsultedTable();
@@ -348,15 +376,8 @@ function renderConsultedTable() {
     let actionBtns = "";
 
     if (canEdit) {
-      const recJson = JSON.stringify(rec).replace(/'/g, "&#39;");
       actionBtns += `
-        <button class="btn btn-primary btn-sm" onclick='openCrudModal(${recJson})'>Editar</button>
-      `;
-    }
-
-    if (currentUser.rol === "ADMINISTRADOR") {
-      actionBtns += `
-        <button class="btn btn-danger btn-sm" onclick="deleteRecord(${rec._rowIndex})">Eliminar</button>
+        <button class="btn btn-primary btn-sm" onclick="openCrudModalByRowIndex(${Number(rec._rowIndex)})">Editar</button>
       `;
     }
 
@@ -389,6 +410,17 @@ function renderConsultedTable() {
       <td style="white-space: nowrap;">${actionBtns}</td>
     </tr>`;
   }).join("");
+}
+
+function openCrudModalByRowIndex(rowIndex) {
+  const sheetObj = appData[activeTab];
+  if (!sheetObj || !sheetObj.records) return;
+  const rec = sheetObj.records.find(r => Number(r._rowIndex) === Number(rowIndex));
+  if (!rec) {
+    alert("No se encontró el registro seleccionado.");
+    return;
+  }
+  openCrudModal(rec);
 }
 
 function escapeAttr(str) {
@@ -489,20 +521,28 @@ function openCrudModal(record) {
   fieldsDiv.innerHTML = "";
 
   const catalog = getInstitucionesCatalog();
+  const municipiosList = getMunicipiosList();
   const isOperador = currentUser.rol === "OPERADOR";
   const operadorInst = isOperador ? findInstitucionByDane(currentUser.nombre) : null;
 
   headers.forEach(h => {
     let val = record ? (record[h] || "") : "";
     const normH = normalizeHeaderJs(h);
+    const isObsField = isActaTab && isObservacionesHeader(normH);
 
-    if (!record && isOperador && (normH === "CODDANE" || normH === "USUARIO")) {
+    if (!record && isOperador && (isDaneHeader(normH) || normH === "USUARIO")) {
       val = currentUser.nombre;
     }
 
     let inputHtml = `<input type="text" name="${escapeHtml(h)}" class="form-control" value="${escapeHtml(val)}" required>`;
 
-    if (isDateHeader(normH)) {
+    if (isObsField) {
+      if (isOperador) {
+        inputHtml = `<textarea name="${escapeHtml(h)}" class="form-control textarea-control readonly-field" rows="3" readonly placeholder="Sin observaciones (solo lectura para operadores)">${escapeHtml(val)}</textarea>`;
+      } else {
+        inputHtml = `<textarea name="${escapeHtml(h)}" class="form-control textarea-control" rows="3" placeholder="Ingrese observaciones (opcional)...">${escapeHtml(val)}</textarea>`;
+      }
+    } else if (isDateHeader(normH)) {
       const dateVal = toInputDateValue(val);
       const safeId = `field_${h.replace(/[^a-zA-Z0-9]/g, "_")}`;
       inputHtml = `
@@ -513,9 +553,9 @@ function openCrudModal(record) {
           </button>
         </div>
       `;
-    } else if (isActaTab && normH === "CODDANE") {
+    } else if (isActaTab && isDaneHeader(normH)) {
       if (isOperador) {
-        inputHtml = `<input type="text" id="modalField_CODDANE" name="${escapeHtml(h)}" class="form-control" value="${escapeHtml(currentUser.nombre)}" readonly required>`;
+        inputHtml = `<input type="text" id="modalField_CODDANE" name="${escapeHtml(h)}" class="form-control readonly-field" value="${escapeHtml(currentUser.nombre)}" readonly required>`;
       } else {
         const hasValInCatalog = catalog.some(c => c.coddane.toUpperCase() === String(val).trim().toUpperCase());
         const fallbackOpt = val && !hasValInCatalog
@@ -528,8 +568,8 @@ function openCrudModal(record) {
       }
     } else if (isActaTab && isInstitucionHeader(normH)) {
       if (isOperador) {
-        const instAuto = operadorInst ? operadorInst.institucion : val;
-        inputHtml = `<input type="text" id="modalField_INSTITUCION" name="${escapeHtml(h)}" class="form-control" value="${escapeHtml(instAuto)}" readonly required>`;
+        const instAuto = operadorInst ? operadorInst.institucion : "";
+        inputHtml = `<input type="text" id="modalField_INSTITUCION" name="${escapeHtml(h)}" class="form-control readonly-field" value="${escapeHtml(instAuto)}" placeholder="Asignado automáticamente según CODDANE" readonly required>`;
       } else {
         const hasValInCatalog = catalog.some(c => normalizeHeaderJs(c.institucion) === normalizeHeaderJs(val));
         const fallbackOpt = val && !hasValInCatalog
@@ -540,13 +580,11 @@ function openCrudModal(record) {
         ).join("");
         inputHtml = `<select id="modalField_INSTITUCION" name="${escapeHtml(h)}" class="form-control" required><option value="">Seleccione Institución...</option>${fallbackOpt}${opts}</select>`;
       }
-    } else if (normH === "MUNICIPIO" && appData["Municipio"]) {
-      if (isActaTab && isOperador && operadorInst && operadorInst.municipio) {
-        inputHtml = `<select id="modalField_MUNICIPIO" name="${escapeHtml(h)}" class="form-control" required>
-          <option value="${escapeHtml(operadorInst.municipio)}" selected>${escapeHtml(operadorInst.municipio)}</option>
-        </select>`;
+    } else if (isMunicipioHeader(normH) && municipiosList.length > 0) {
+      if (isActaTab && isOperador) {
+        const munAuto = operadorInst ? operadorInst.municipio : "";
+        inputHtml = `<input type="text" id="modalField_MUNICIPIO" name="${escapeHtml(h)}" class="form-control readonly-field" value="${escapeHtml(munAuto)}" placeholder="Asignado automáticamente según CODDANE" readonly required>`;
       } else {
-        const municipiosList = appData["Municipio"].records.map(m => String(m.MUNICIPIO || "").trim()).filter(Boolean);
         const hasVal = municipiosList.some(m => m.toUpperCase() === String(val).trim().toUpperCase());
         const fallbackOpt = val && !hasVal
           ? `<option value="${escapeHtml(val)}" selected>${escapeHtml(val)}</option>`
@@ -554,7 +592,7 @@ function openCrudModal(record) {
         const opts = municipiosList.map(m =>
           `<option value="${escapeHtml(m)}" ${m.toUpperCase() === String(val).trim().toUpperCase() ? "selected" : ""}>${escapeHtml(m)}</option>`
         ).join("");
-        inputHtml = `<select id="modalField_MUNICIPIO" name="${escapeHtml(h)}" class="form-control" required><option value="">Seleccione...</option>${fallbackOpt}${opts}</select>`;
+        inputHtml = `<select id="modalField_MUNICIPIO" name="${escapeHtml(h)}" class="form-control" required><option value="">Seleccione Municipio...</option>${fallbackOpt}${opts}</select>`;
       }
     } else if (activeTab === "Actas Individuales" && normH === "NUMERO ACTA GENERAL" && appData["Actas Generales"]) {
       const actasGenerales = [...new Set(
@@ -583,9 +621,14 @@ function openCrudModal(record) {
       </select>`;
     }
 
+    const labelNote = isObsField && isOperador
+      ? ' <span class="label-note">(Solo lectura)</span>'
+      : (isObsField ? ' <span class="label-note">(Opcional)</span>' : "");
+    const requiredMark = isObsField ? "" : " *";
+
     fieldsDiv.innerHTML += `
       <div class="form-group">
-        <label>${escapeHtml(h)} *</label>
+        <label>${escapeHtml(h)}${requiredMark}${labelNote}</label>
         ${inputHtml}
       </div>
     `;
@@ -598,6 +641,7 @@ function openCrudModal(record) {
   document.getElementById("crudModal").classList.add("open");
 }
 
+// Sincronización estricta 1 a muchos entre MUNICIPIO, CODDANE e INSTITUCIÓN para el Administrador
 function bindAdminInstitucionSync(catalog) {
   const munSelect = document.getElementById("modalField_MUNICIPIO");
   const daneSelect = document.getElementById("modalField_CODDANE");
@@ -609,18 +653,22 @@ function bindAdminInstitucionSync(catalog) {
   function rebuildInstitutionDropdowns(selectedMun, keepDane, keepInst) {
     const normMun = String(selectedMun || "").trim().toUpperCase();
     const filtered = normMun
-      ? catalog.filter(c => !c.municipio || c.municipio.toUpperCase() === normMun)
+      ? catalog.filter(c => c.municipio && c.municipio.toUpperCase() === normMun)
       : catalog;
 
-    const listToRender = filtered.length > 0 ? filtered : catalog;
+    if (normMun && filtered.length === 0) {
+      daneSelect.innerHTML = `<option value="">Sin instituciones registradas en este municipio</option>`;
+      instSelect.innerHTML = `<option value="">Sin instituciones registradas en este municipio</option>`;
+      return;
+    }
 
     daneSelect.innerHTML = `<option value="">Seleccione Código DANE...</option>` +
-      listToRender.map(c =>
+      filtered.map(c =>
         `<option value="${escapeHtml(c.coddane)}" ${c.coddane.toUpperCase() === String(keepDane || "").trim().toUpperCase() ? "selected" : ""}>${escapeHtml(c.coddane)} - ${escapeHtml(c.institucion)}</option>`
       ).join("");
 
     instSelect.innerHTML = `<option value="">Seleccione Institución...</option>` +
-      listToRender.map(c =>
+      filtered.map(c =>
         `<option value="${escapeHtml(c.institucion)}" ${normalizeHeaderJs(c.institucion) === normalizeHeaderJs(keepInst || "") ? "selected" : ""}>${escapeHtml(c.institucion)}</option>`
       ).join("");
   }
@@ -632,7 +680,7 @@ function bindAdminInstitucionSync(catalog) {
 
     munSelect.addEventListener("change", () => {
       const currentInfo = findInstitucionByDane(daneSelect.value);
-      const keepValid = currentInfo && (!currentInfo.municipio || currentInfo.municipio.toUpperCase() === munSelect.value.toUpperCase());
+      const keepValid = currentInfo && currentInfo.municipio && currentInfo.municipio.toUpperCase() === munSelect.value.toUpperCase();
       rebuildInstitutionDropdowns(
         munSelect.value,
         keepValid ? daneSelect.value : "",
@@ -647,7 +695,7 @@ function bindAdminInstitucionSync(catalog) {
       instSelect.value = "";
       return;
     }
-    if (munSelect && info.municipio && munSelect.value.toUpperCase() !== info.municipio.toUpperCase()) {
+    if (munSelect && info.municipio) {
       munSelect.value = info.municipio;
       rebuildInstitutionDropdowns(info.municipio, info.coddane, info.institucion);
     } else {
@@ -661,7 +709,7 @@ function bindAdminInstitucionSync(catalog) {
       daneSelect.value = "";
       return;
     }
-    if (munSelect && info.municipio && munSelect.value.toUpperCase() !== info.municipio.toUpperCase()) {
+    if (munSelect && info.municipio) {
       munSelect.value = info.municipio;
       rebuildInstitutionDropdowns(info.municipio, info.coddane, info.institucion);
     } else {
@@ -716,16 +764,25 @@ document.getElementById("crudForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const formData = new FormData(e.target);
   const record = {};
+  const isActaTab = activeTab === "Actas Individuales" || activeTab === "Actas Generales";
 
   for (const [k, v] of formData.entries()) {
     const trimmed = String(v || "").trim();
-    if (!trimmed) {
+    const normK = normalizeHeaderJs(k);
+    const isObsField = isActaTab && isObservacionesHeader(normK);
+
+    if (!trimmed && !isObsField) {
       alert(`El campo "${k}" es obligatorio.`);
       return;
     }
-    record[k] = isDateHeader(normalizeHeaderJs(k))
-      ? formatDateToDDMMYYYY(trimmed)
-      : trimmed;
+
+    if (isObsField && currentUser.rol === "OPERADOR" && !editingRowIndex) {
+      record[k] = "";
+    } else {
+      record[k] = isDateHeader(normK)
+        ? formatDateToDDMMYYYY(trimmed)
+        : trimmed;
+    }
   }
 
   const localDupMsg = isDuplicateLocalRecord(activeTab, record, editingRowIndex);
@@ -734,7 +791,7 @@ document.getElementById("crudForm").addEventListener("submit", async (e) => {
     return;
   }
 
-  const isNewActa = !editingRowIndex && (activeTab === "Actas Individuales" || activeTab === "Actas Generales");
+  const isNewActa = !editingRowIndex && isActaTab;
   const fileInput = document.getElementById("crudPdfFile");
   const file = fileInput.files[0];
 
@@ -785,18 +842,6 @@ function readFileAsBase64(file) {
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
-}
-
-async function deleteRecord(rowIndex) {
-  if (!confirm("¿Está seguro de eliminar este registro permanentemente?")) return;
-  const resp = await postApi({
-    action: "deleteRecord",
-    rol: currentUser.rol,
-    sheetName: activeTab,
-    rowIndex
-  });
-  alert(resp.message);
-  if (resp.success) await loadAllData(true);
 }
 
 function closeModal(id) {
