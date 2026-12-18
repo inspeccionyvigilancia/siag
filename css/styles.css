@@ -148,6 +148,12 @@ body {
   font-size: 0.88rem;
 }
 
+.label-note {
+  font-weight: 500;
+  color: #5f6b7a;
+  font-size: 0.8rem;
+}
+
 .form-control,
 .search-bar {
   width: 100%;
@@ -155,6 +161,20 @@ body {
   border: 1.5px solid var(--color-borde);
   border-radius: 6px;
   font-size: 0.92rem;
+}
+
+.textarea-control {
+  resize: vertical;
+  min-height: 78px;
+  line-height: 1.4;
+}
+
+.readonly-field,
+input[readonly],
+textarea[readonly] {
+  background-color: #eef2f6;
+  color: #4a5568;
+  cursor: not-allowed;
 }
 
 .search-bar {
@@ -166,6 +186,12 @@ body {
 .search-bar:focus {
   outline: none;
   border-color: var(--color-verde);
+}
+
+.readonly-field:focus,
+input[readonly]:focus,
+textarea[readonly]:focus {
+  border-color: var(--color-borde);
 }
 
 .search-bar-row {
